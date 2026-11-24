@@ -137,6 +137,16 @@ class MyLayout(Widget):
                 continue
         return None
 
+    #接続成功だったとき前進して停止
+    def forwardtostop(self):
+        try:
+            if self.connected:
+                self.forward()
+                Clock.schedule_once(lambda dt : self.stop(), 0.3)
+        except Exception as e:
+            print(self.msg_header + f"[ERROR] {e}")
+
+
     # 前進
     def forward(self):
         try:
