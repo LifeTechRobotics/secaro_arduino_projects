@@ -16,14 +16,16 @@ const int centerDuty = (int)(4096 * 1.5 / 20.0); // 1.5ms に相当する duty�
 const int centerDutyHigh = 313;  // 停止範囲の上限
 const int centerDutyLow = 290;   // 停止範囲の下限
 const int step = 10;             // デューティの刻み幅
+const int RTurnStep = 40;//右旋回の刻み幅
+const int LTurnStep = 30;//左旋回の刻み幅
 
 //左右差をなくすデューティ比
 //前進
-const int forwardL = 57;
-const int forwardR = 50;
+const int forwardL = 70;//69
+const int forwardR = 55;
 //後進
-const int backwardL = 50;
-const int backwardR = 50;
+const int backwardL = 68;
+const int backwardR = 80;//79
 
 // Bluetooth通信用
 const char* DEVICE_NAME = "Secaro_motoki";
@@ -101,16 +103,16 @@ void loop() {
     ledcWrite(PIN_2, centerDutyLow - forwardR*spdR);
   } else if (command == 'B') {
     // 後退
-    ledcWrite(PIN_1, centerDutyLow - step*spdL);
-    ledcWrite(PIN_2, centerDutyHigh + step*spdR);
+    ledcWrite(PIN_1, centerDutyLow - backwardL*spdL);
+    ledcWrite(PIN_2, centerDutyHigh + backwardR*spdR);
   } else if (command == 'L') {
     // 左旋回
-    ledcWrite(PIN_1, centerDutyLow - step*spdL);
-    ledcWrite(PIN_2, centerDutyLow - step*spdR);
+    ledcWrite(PIN_1, centerDutyLow - LTurnStep*spdL);
+    ledcWrite(PIN_2, centerDutyLow - LTurnStep*spdR);
   } else if (command == 'R') {
     // 右旋回
-    ledcWrite(PIN_1, centerDutyHigh + step*spdL);
-    ledcWrite(PIN_2, centerDutyHigh + step*spdR);
+    ledcWrite(PIN_1, centerDutyHigh + RTurnStep*spdL);
+    ledcWrite(PIN_2, centerDutyHigh + RTurnStep*spdR);
   } else if (command == 'S') {
     // 停止
     ledcWrite(PIN_1, centerDuty);

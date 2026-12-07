@@ -12,6 +12,7 @@ import serial.tools.list_ports
 import bluetooth
 import threading
 import os
+import numpy as np
 
 Config.set('graphics', 'width', 1100)
 Config.set('graphics', 'height', 600)
@@ -31,6 +32,15 @@ class MyLayout(Widget):
     def __init__(self):
         super().__init__()
         self.connected = False
+        self.x, self.y = 10, 1
+        self.heading = 0  # Up on the map
+        self.q_event = None
+        self.pending_pose = None
+        self.pose_known = True
+        self.right_turn_seconds = 1.21
+        self.left_turn_seconds = 1.14
+        self.forward_seconds = 0.7
+        self.backward_seconds = 0.7
         self.devices = []
         self.msg_header = "[Remote Controller] "
 
@@ -106,6 +116,7 @@ class MyLayout(Widget):
         if self.port != None:
             self.ser = serial.Serial(self.port, 115200, timeout=1)
             self.connected = True
+            self.ids.q_step_button.disabled = False
             print(self.msg_header + f"通信開始 {self.port}")
 
             # 接続成功
@@ -137,14 +148,80 @@ class MyLayout(Widget):
                 continue
         return None
 
+
+    #動作開始ボタン
+    def movestart(self):
+        if not self.connected or self.q_event is not None or not self.pose_known:
+            return
+
+        if self.pending_pose is not None:
+            self.x, self.y, self.heading = self.pending_pose
+            self.pending_pose = None
+            self.ids.q_step_button.text = "Q表で1手走行"
+            print(f"到着確認 ({self.x}, {self.y})")
+            return
+
+        if (self.x, self.y) == (1, 10):
+            print("ゴールに到着しました。")
+            return
+
+        qtable_path = (r"C:\Users\makar\PycharmProjects\RLTL\RL\source\qtable.npz")
+        try:
+            with np.load(qtable_path) as data:
+                action = int(data["savedQtable"][self.x, self.y].argmax())
+        except (OSError, ValueError, KeyError, IndexError) as e:
+            print(self.msg_header + f"Q表を読み込めません: {e}")
+            return
+
+        if action == 4:
+            self.stop()
+            return
+
+        dx, dy = ((0, -1), (1, 0), (0, 1), (-1, 0))[action]
+        next_pose = (self.x + dx, self.y + dy, action)
+        turn = (action - self.heading) % 4
+        print(f"行動 {action}: ({self.x}, {self.y}) → {next_pose[:2]}")
+        if turn == 2:
+            print("180度旋回は未調整です。今回は走行を見送ります。")
+            return
+
+        self.pending_pose = next_pose
+        if turn == 0:
+            self._start_q_forward()
+            return
+
+        command = b"R\n" if turn == 1 else b"L\n"
+        if self._write_q_command(command):
+            turn_seconds = self.right_turn_seconds if turn == 1 else self.left_turn_seconds
+            self.q_event = Clock.schedule_once(self._start_q_forward, turn_seconds)
+
+    def _start_q_forward(self, dt=0):
+        self.q_event = None
+        if self._write_q_command(b"F\n"):
+            self.q_event = Clock.schedule_once(self._finish_q_step, self.forward_seconds)
+
+    def _finish_q_step(self, dt):
+        self.q_event = None
+        if self._write_q_command(b"S\n"):
+            self.ids.q_step_button.text = "到着を確認"
+            print(f"停止指令を送信。位置と向き {self.pending_pose} を目視で確認してください。")
+
+    def _write_q_command(self, command):
+        try:
+            self.ser.write(command)
+        except (OSError, serial.SerialException) as e:
+            print(self.msg_header + f"[ERROR] {e}")
+            self.stop()
+            return False
+        return True
+
+
     #接続成功だったとき前進して停止
     def forwardtostop(self):
-        try:
-            if self.connected:
-                self.forward()
-                Clock.schedule_once(lambda dt : self.stop(), 0.3)
-        except Exception as e:
-            print(self.msg_header + f"[ERROR] {e}")
+        self._test_motion(b"F\n", self.forward_seconds)
+
+    def backtostop(self):
+        self._test_motion(b"B\n", self.backward_seconds)
 
 
     # 前進
@@ -178,6 +255,25 @@ class MyLayout(Widget):
             print(self.msg_header + f"[ERROR] {e}")
 
     # 右旋回
+    def test_right_turn(self):
+        self._test_motion(b"R\n", self.right_turn_seconds)
+
+    def test_left_turn(self):
+        self._test_motion(b"L\n", self.left_turn_seconds)
+
+    def _test_motion(self, command, seconds):
+        if not self.connected or self.q_event is not None or self.pending_pose is not None:
+            return
+
+        self.pose_known = False
+        self.ids.q_step_button.disabled = True
+        if self._write_q_command(command):
+            self.q_event = Clock.schedule_once(self._finish_motion_test, seconds)
+
+    def _finish_motion_test(self, dt):
+        self.q_event = None
+        self._write_q_command(b"S\n")
+
     def right(self):
         try:
             if self.connected:
@@ -189,6 +285,14 @@ class MyLayout(Widget):
 
     # 停止
     def stop(self):
+        if self.q_event is not None:
+            self.q_event.cancel()
+            self.q_event = None
+        if self.pending_pose is not None:
+            self.pending_pose = None
+            self.pose_known = False
+            self.ids.q_step_button.disabled = True
+            print("走行を中断しました。再試行するには実機をスタート位置・上向きに戻し、アプリを再起動してください。")
         try:
             if self.connected:
                 cmd_string = 'S\n'
@@ -226,6 +330,7 @@ class RemoteApp(App):
     def on_stop(self):
         try:
             if self.main_window.connected:
+                self.main_window.stop()
                 self.main_window.ser.close()
                 print(self.main_window.msg_header + f"通信終了 {self.main_window.port}" )
         except Exception as e:

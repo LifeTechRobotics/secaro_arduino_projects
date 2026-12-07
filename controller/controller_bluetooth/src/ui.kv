@@ -70,6 +70,8 @@
             spacing: 50
 
             Button:
+
+
                 size_hint: 1, 0.2
                 id: scan_button
                 text: "Bluetoothロボットを探す"
@@ -79,6 +81,10 @@
                 background_color: (38/255, 73/255, 157/255, 1)
                 disabled_color: 0.5, 0.5, 0.5, 1
                 on_press: root.start_scan_devices()
+
+
+
+
 
             ScrollView:
                 do_scroll_x: False
@@ -92,12 +98,22 @@
                     id: device_list
 
 
+            Button:
+                id: q_step_button
+                text: "Q表で1手走行"
+                disabled: True
+                font_name: "Japanese"
+                size_hint_y: None
+                height: 50
+                on_press: root.movestart()
+
         RelativeLayout:
 
             RelativeLayout:
                 size_hint: None, None
                 size: 150, 150
                 pos_hint: {'center_x': 0.5, 'center_y': 0.5}
+
 
                 RoundedButton:
                     pos: [0, 0]
@@ -110,7 +126,7 @@
                 RoundedButton:
                     pos: [-160, 0]
                     text: "←"
-                    on_press: root.left()
+                    on_press: root.test_left_turn()
                 VerticalSlider:
                     pos: [-160, 170]
                     id: left_speed
@@ -123,7 +139,7 @@
                 RoundedButton:
                     pos: [160, 0]
                     text: "→"
-                    on_press: root.right()
+                    on_press: root.test_right_turn()
                 VerticalSlider:
                     pos: [160, 170]
                     id: right_speed
@@ -136,4 +152,4 @@
                 RoundedButton:
                     pos: [0, -160]
                     text: "↓"
-                    on_press: root.back()
+                    on_press: root.backtostop()
